@@ -1,57 +1,27 @@
+import io
 import re
 import requests
-from html.parser import HTMLParser
+from pypdf import PdfReader
 
 BASE = "https://contractacio.gencat.cat"
-LISTADO = BASE + "/ca/contacte/tccsp/resolucions-tccsp/2026/"
 HEADERS = {"User-Agent": "Mozilla/5.0 (consulta juridica personal)"}
 
+r = requests.get(BASE + "/ca/contacte/tccsp/resolucions-tccsp/2026/", headers=HEADERS, timeout=60)
+h = r.text
+i = h.find(".pdf")
+print("=== FRAGMENTO HTML ===")
+print(h[max(0, i - 1200): i + 1500])
 
-class Enlaces(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.enlaces = []
-        self._href = None
-        self._texto = []
+m = re.search(r'href="([^"]+\.pdf)"', h)
+url = BASE + m.group(1)
+print("=== PDF ===", url)
+rp = requests.get(url, headers=HEADERS, timeout=120)
+print("estado:", rp.status_code, "bytes:", len(rp.content))
+lector = PdfReader(io.BytesIO(rp.content))
+texto = "\n".join((p.extract_text() or "") for p in lector.pages)
+print("paginas:", len(lector.pages), "caracteres de texto:", len(texto))
+print(texto[:400])
 
-    def handle_starttag(self, tag, attrs):
-        if tag == "a":
-            self._href = dict(attrs).get("href")
-            self._texto = []
-
-    def handle_data(self, data):
-        if self._href is not None:
-            self._texto.append(data.strip())
-
-    def handle_endtag(self, tag):
-        if tag == "a" and self._href is not None:
-            texto = " ".join(t for t in self._texto if t)
-            self.enlaces.append((self._href, texto))
-            self._href = None
-
-
-def leer(url):
-    r = requests.get(url, headers=HEADERS, timeout=60)
-    print("URL:", url, "| estado:", r.status_code, "| bytes:", len(r.text))
-    p = Enlaces()
-    p.feed(r.text)
-    return r, p.enlaces
-
-
-r, lista = leer(LISTADO)
-res = [e for e in lista if "/resolucio/" in e[0].lower() or e[1].startswith("Resoluci")]
-print("Enlaces de resolucion:", len(res))
-for h, t in res[:5]:
-    print("  ", h, "|", t)
-pag = [e for e in lista if "page" in e[0].lower() or "gina" in e[1].lower()]
-print("Enlaces de paginacion:", len(pag))
-for h, t in pag[:12]:
-    print("  ", h, "|", t)
-
-if res:
-    h = res[0][0]
-    url = h if h.startswith("http") else BASE + h
-    r2, _ = leer(url)
-    txt = re.sub(r"<[^>]+>", " ", r2.text)
-    print("Longitud del texto:", len(txt))
-    print("Contiene 'Sentit de la resolució':", "Sentit de la resoluci" in txt)
+rm = requests.get(BASE + "/ca/contacte/tccsp/resolucions-tccsp/", headers=HEADERS, timeout=60)
+anios = sorted(set(re.findall(r"/resolucions-tccsp/(20\d\d)/", rm.text)))
+print("=== ANYS ===", anios)
