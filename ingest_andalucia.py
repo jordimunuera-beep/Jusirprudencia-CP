@@ -1,3 +1,5 @@
+import re
+import html
 import os
 import psycopg
 import requests
@@ -18,7 +20,11 @@ def pdf(item):
         return BASE_PDF + f["uri"]
     except (KeyError, IndexError, TypeError):
         return None
-
+        
+def limpiar(t):
+    if not t:
+        return t
+    return html.unescape(re.sub(r"<[^>]+>", "", t)).strip()
 
 def main():
     r = requests.get(URL, timeout=300)
@@ -33,7 +39,7 @@ def main():
             "Resolución administrativa",
             "Resolución administrativa",
             primero(it.get("type_contract"), "type_contract"),
-            it.get("description"),
+            limpiar(it.get("description")),
             primero(it.get("resolution_type"), "resolution_type"),
             it.get("resource_number"),
             primero(it.get("contested_act"), "contested_act"),
