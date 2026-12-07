@@ -39,11 +39,17 @@ def fecha_de(titulo, anio):
 
 
 def numero_de(titulo):
-    m = re.search(r"(\d+/\d{4})", titulo)
     t = titulo.lower()
-    if not m or "rectific" in t or "aclariment" in t:
+    m = re.search(r"(\d+/\d{4})", titulo)
+    if t.startswith("dilig") or not m or "rectific" in t or "aclariment" in t:
         return titulo
     return m.group(1)
+
+
+def fila(titulo, enlace, desc, y):
+    tipo = "Diligencia" if titulo.lower().startswith("dilig") else "Resolución administrativa"
+    return (ORGANO, numero_de(titulo), fecha_de(titulo, y), tipo,
+            "Resolución administrativa", desc, enlace, y)
 
 
 def paginas(y):
@@ -68,16 +74,21 @@ def filas_de(h, y):
             continue
         titulo = html.unescape(t.group(1)).strip()
         d = re.search(r'<div class="descripcio">(.*?)</div>', bloque, re.S)
-        salida.append((
-            ORGANO,
-            numero_de(titulo),
-            fecha_de(titulo, y),
-            "Resolución administrativa",
-            "Resolución administrativa",
-            limpiar(d.group(1)) if d else None,
-            BASE + html.unescape(a.group(1)),
-            y,
-        ))
+        salida.append(fila(titulo, BASE + html.unescape(a.group(1)),
+                           limpiar(d.group(1)) if d else None, y))
+    return salida
+
+
+def filas_legacy(h, y):
+    salida = []
+    anclas = list(re.finditer(
+        r'<a[^>]*href="([^"]+\.pdf)"[^>]*>\s*<span class="list-group-item-wrapper-content">(.*?)</span>',
+        h, re.S))
+    for k, m in enumerate(anclas):
+        fin = anclas[k + 1].start() if k + 1 < len(anclas) else len(h)
+        d = re.search(r'<div\s+class="descEnllac"[^>]*>(.*?)</div>', h[m.end():fin], re.S)
+        salida.append(fila(limpiar(m.group(2)), BASE + html.unescape(m.group(1)),
+                           limpiar(d.group(1)) if d else None, y))
     return salida
 
 
@@ -86,7 +97,7 @@ def main():
     for y in range(2012, 2027):
         n = 0
         for h in paginas(y):
-            f = filas_de(h, y)
+            f = filas_de(h, y) or filas_legacy(h, y)
             n += len(f)
             todas.extend(f)
         print("Año", y, "->", n)
@@ -99,9 +110,9 @@ def main():
         with con.cursor() as cur:
             for o, num, fe, tipo, valor, mat, enl, anio in todas:
                 cur.execute(
-                    "UPDATE resoluciones SET fecha=%s, materia=%s, enlace=%s, anio=%s "
+                    "UPDATE resoluciones SET fecha=%s, materia=%s, enlace=%s, anio=%s, tipo=%s "
                     "WHERE organo=%s AND numero=%s",
-                    (fe, mat, enl, anio, o, num))
+                    (fe, mat, enl, anio, tipo, o, num))
                 if cur.rowcount == 0:
                     cur.execute(
                         "INSERT INTO resoluciones (organo, numero, fecha, tipo, valor, materia, enlace, anio) "
@@ -111,6 +122,7 @@ def main():
         con.commit()
     print("Resoluciones leidas:", len(todas), "| nuevas:", nuevas)
     print("Sin fecha:", sum(1 for f in todas if f[2] is None))
+    print("Diligencias:", sum(1 for f in todas if f[3] == "Diligencia"))
 
 
 main()
