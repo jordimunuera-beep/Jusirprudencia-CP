@@ -1,0 +1,21 @@
+name: Texto Catalunya
+on:
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: "Numero de resoluciones a procesar"
+        default: "50"
+jobs:
+  texto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python texto_catalunya.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_RESOLUCIONES }}
+          LIMITE: ${{ github.event.inputs.limite }}
