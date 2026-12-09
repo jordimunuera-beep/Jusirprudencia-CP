@@ -1,3 +1,25 @@
+import io
+import os
+import re
+import time
+
+import psycopg
+import requests
+from pypdf import PdfReader
+
+HEADERS = {"User-Agent": "Mozilla/5.0 (consulta juridica personal)"}
+LIMITE = int(os.environ.get("LIMITE", "50"))
+
+
+def extraer(contenido):
+    lector = PdfReader(io.BytesIO(contenido))
+    t = "\n".join((p.extract_text() or "") for p in lector.pages)
+    t = t.replace("\x00", "")
+    t = re.sub(r"[ \t]+", " ", t)
+    t = re.sub(r"\n\s*\n+", "\n\n", t)
+    return t.strip()
+
+
 def candidatos(enlace, anio):
     yield enlace
     if "exteriors.gencat.cat" in enlace:
