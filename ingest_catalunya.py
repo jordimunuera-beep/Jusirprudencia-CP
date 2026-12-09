@@ -74,7 +74,7 @@ def filas_de(h, y):
             continue
         titulo = html.unescape(t.group(1)).strip()
         d = re.search(r'<div class="descripcio">(.*?)</div>', bloque, re.S)
-        salida.append(fila(titulo, BASE + html.unescape(a.group(1)),
+        salida.append(fila(titulo, urljoin(BASE, html.unescape(a.group(1))),
                            limpiar(d.group(1)) if d else None, y))
     return salida
 
@@ -87,7 +87,7 @@ def filas_legacy(h, y):
     for k, m in enumerate(anclas):
         fin = anclas[k + 1].start() if k + 1 < len(anclas) else len(h)
         d = re.search(r'<div\s+class="descEnllac"[^>]*>(.*?)</div>', h[m.end():fin], re.S)
-        salida.append(fila(limpiar(m.group(2)), BASE + html.unescape(m.group(1)),
+        salida.append(fila(limpiar(m.group(2)), urljoin(BASE, html.unescape(m.group(1))),
                            limpiar(d.group(1)) if d else None, y))
     return salida
 
