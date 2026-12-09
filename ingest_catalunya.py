@@ -29,11 +29,12 @@ def pedir(url):
 
 
 def fecha_de(titulo, anio):
-    m = re.search(r"(\d{1,2})\s+d(?:e\s+|['’])([a-zç]+)", titulo.lower())
+    m = re.search(r"(\d{1,2})\s+d(?:e\s+|['’])([a-zç]+)(?:\s+de\s+(\d{4}))?", titulo.lower())
     if not m or m.group(2) not in MESES:
         return None
+    a = int(m.group(3)) if m.group(3) else anio
     try:
-        return date(anio, MESES[m.group(2)], int(m.group(1)))
+        return date(a, MESES[m.group(2)], int(m.group(1)))
     except ValueError:
         return None
 
