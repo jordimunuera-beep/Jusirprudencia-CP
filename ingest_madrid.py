@@ -67,11 +67,8 @@ def parse(h):
 
 conn = pg.connect(os.environ["DATABASE_URL_RESOLUCIONES"])
 cur = conn.cursor()
-cur.execute(
-    "select column_name, is_nullable, column_default, is_generated "
-    "from information_schema.columns where table_schema='public' and table_name='resoluciones' "
-    "order by ordinal_position"
-)
+cur.execute("select numero, %s from resoluciones where organo = %%s" % col_enlace, (ORGANO,))
+existentes = {r[0]: r[1] for r in cur.fetchall()}
 cols = cur.fetchall()
 nombres = [c[0] for c in cols]
 col_enlace = next((c for c in ("url", "enlace", "url_pdf", "enlace_pdf", "link", "url_documento") if c in nombres), None)
