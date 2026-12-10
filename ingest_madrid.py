@@ -20,7 +20,7 @@ POR_PAGINA = 5
 
 
 def get(n):
-    for intento in range(6)::
+    for intento in range(6):
         try:
             r = requests.get(BASE + "/tacp/busquedaresoluciones?page=%d" % n, headers=H, timeout=60)
             if r.status_code == 200:
