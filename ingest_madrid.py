@@ -112,7 +112,7 @@ for n in range(paginas):
             sin_fecha += 1
         if f["enlace"] is None:
             sin_pdf += 1
-         if f["numero"] in existentes or f["numero"] in vistos:
+        if f["numero"] in existentes or f["numero"] in vistos:
             if f["numero"] in vistos:
                 print("duplicado:", f["numero"], "| listado:", f["raw"], "|", f["fecha"], "|", f["enlace"])
             continue
