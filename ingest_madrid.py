@@ -94,7 +94,20 @@ print("total declarado:", total, "paginas:", paginas)
 leidos = nuevas = sin_fecha = sin_pdf = corregidos = 0
 vistos = set()
 pendientes = []
-sql = "insert into resoluciones (organo, numero, fecha, materia, %s) values (%%s, %%s, %%s, %%s, %%s)" % col_enlace
+sql = "insert into resoluciones (organo, numero, fecha, materia, %s, anio) values (%%s, %%s, %%s, %%s, %%s, %%s)" % col_enlace
+try:
+    conn.close()
+except Exception:
+    pass
+
+
+def guardar(filas):
+    c = pg.connect(os.environ["DATABASE_URL_RESOLUCIONES"])
+    k = c.cursor()
+    k.executemany(sql, filas)
+    c.commit()
+    c.close()
+
 
 for n in range(paginas):
     h = h0 if n == 0 else get(n)
@@ -109,27 +122,28 @@ for n in range(paginas):
             sin_fecha += 1
         if f["enlace"] is None:
             sin_pdf += 1
-        if f["numero"] in existentes or f["numero"] in vistos:
-            if f["numero"] in vistos:
-                print("duplicado:", f["numero"], "| listado:", f["raw"], "|", f["fecha"], "|", f["enlace"])
+        if f["numero"] in existentes:
+            if existentes[f["numero"]] != f["enlace"]:
+                print("repetido con otro pdf:", f["numero"], "| listado:", f["raw"], "|", f["fecha"], "|", f["enlace"])
             continue
-        vistos.add(f["numero"])
-        pendientes.append((ORGANO, f["numero"], f["fecha"], f["materia"], f["enlace"]))
-    if len(pendientes) >= 100:
-        cur.executemany(sql, pendientes)
-        conn.commit()
+        existentes[f["numero"]] = f["enlace"]
+        anio = f["fecha"].year if f["fecha"] else None
+        pendientes.append((ORGANO, f["numero"], f["fecha"], f["materia"], f["enlace"], anio))
+    if len(pendientes) >= 50:
+        guardar(pendientes)
         nuevas += len(pendientes)
         pendientes = []
     time.sleep(0.3)
 
 if pendientes:
-    cur.executemany(sql, pendientes)
-    conn.commit()
+    guardar(pendientes)
     nuevas += len(pendientes)
 
 print("Leidos: %d | nuevos: %d | sin fecha: %d | sin pdf: %d | numero corregido: %d" % (leidos, nuevas, sin_fecha, sin_pdf, corregidos))
+conn = pg.connect(os.environ["DATABASE_URL_RESOLUCIONES"])
+cur = conn.cursor()
 cur.execute(
-    "select extract(year from fecha)::int, count(*) from resoluciones where organo=%s group by 1 order by 1",
+    "select anio, count(*) from resoluciones where organo=%s group by 1 order by 1",
     (ORGANO,),
 )
 print("por anio:", cur.fetchall())
