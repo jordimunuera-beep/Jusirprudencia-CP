@@ -20,14 +20,14 @@ POR_PAGINA = 5
 
 
 def get(n):
-    for intento in range(4):
+    for intento in range(6)::
         try:
             r = requests.get(BASE + "/tacp/busquedaresoluciones?page=%d" % n, headers=H, timeout=60)
             if r.status_code == 200:
                 return r.text
         except requests.RequestException:
             pass
-        time.sleep(2 + intento * 3)
+        time.sleep(3 + intento * 5)
     return None
 
 
@@ -112,7 +112,9 @@ for n in range(paginas):
             sin_fecha += 1
         if f["enlace"] is None:
             sin_pdf += 1
-        if f["numero"] in existentes or f["numero"] in vistos:
+         if f["numero"] in existentes or f["numero"] in vistos:
+            if f["numero"] in vistos:
+                print("duplicado:", f["numero"], "| listado:", f["raw"], "|", f["fecha"], "|", f["enlace"])
             continue
         vistos.add(f["numero"])
         pendientes.append((ORGANO, f["numero"], f["fecha"], f["materia"], f["enlace"]))
