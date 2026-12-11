@@ -4,7 +4,10 @@ import time
 from urllib.parse import urljoin
 
 import requests
+import urllib3
 from pypdf import PdfReader
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 H = {"User-Agent": "Mozilla/5.0 (consulta juridica personal)"}
 BASE = "https://www.cccyl.es/es/tribunal-administrativo-recursos-contractuales-castilla-leo/resoluciones/resoluciones-ano-"
@@ -12,8 +15,7 @@ BASE = "https://www.cccyl.es/es/tribunal-administrativo-recursos-contractuales-c
 
 def get(url):
     try:
-        r = requests.get(url, headers=H, timeout=60)
-        return r
+        return requests.get(url, headers=H, timeout=60, verify=False)
     except Exception as e:
         print("  error:", e)
         return None
