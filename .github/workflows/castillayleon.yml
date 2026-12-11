@@ -1,4 +1,4 @@
-name: Castilla y Leon
+name: Cargar Castilla y Leon
 on:
   workflow_dispatch:
 jobs:
