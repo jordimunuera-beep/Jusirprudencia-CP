@@ -121,3 +121,47 @@ for n in range(paginas):
         leidos += 1
         if f["numero"] != f["raw"]:
             corregidos
+print("total declarado:", total, "paginas:", paginas, flush=True)
+
+leidos = nuevas = sin_fecha = sin_pdf = corregidos = 0
+pendientes = []
+
+for n in range(paginas):
+    h = h0 if n == 0 else get(n)
+    if h is None:
+        print("fallo en pagina", n, flush=True)
+        continue
+    for f in parse(h):
+        leidos += 1
+        if f["numero"] != f["raw"]:
+            corregidos += 1
+        if f["fecha"] is None:
+            sin_fecha += 1
+        if f["enlace"] is None:
+            sin_pdf += 1
+        if f["numero"] in existentes:
+            if existentes[f["numero"]] != f["enlace"]:
+                print("repetido con otro pdf:", f["numero"], "| listado:", f["raw"], "|", f["fecha"], "|", f["enlace"])
+            continue
+        existentes[f["numero"]] = f["enlace"]
+        anio = f["fecha"].year if f["fecha"] else None
+        pendientes.append((ORGANO, f["numero"], f["fecha"], f["materia"], f["enlace"], anio))
+    if len(pendientes) >= 50:
+        guardar(pendientes)
+        nuevas += len(pendientes)
+        pendientes = []
+    time.sleep(0.3)
+
+if pendientes:
+    guardar(pendientes)
+    nuevas += len(pendientes)
+
+print("Leidos: %d | nuevos: %d | sin fecha: %d | sin pdf: %d | numero corregido: %d" % (leidos, nuevas, sin_fecha, sin_pdf, corregidos), flush=True)
+conn = pg.connect(DSN)
+cur = conn.cursor()
+cur.execute(
+    "select anio, count(*) from resoluciones where organo=%s group by 1 order by 1",
+    (ORGANO,),
+)
+print("por anio:", cur.fetchall())
+conn.close()
