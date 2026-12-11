@@ -1,4 +1,4 @@
-name: Ingest Castilla y Leon
+name: Castilla y Leon
 on:
   workflow_dispatch:
 jobs:
