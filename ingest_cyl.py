@@ -146,7 +146,7 @@ for y in ANIOS:
         hd = get(urljoin(BASE, it["href"]))
         fecha = None
         if hd:
-            mf = re.search(r"Fecha de resoluci[oó]n:\s*(\d{2}/\d{2}/\d{4})", limpio(hd))
+            mf = re.search(r"Fecha de resoluci[oó]n:\s*(\d{1,2}/\d{1,2}/\d{4})", limpio(hd))
             if mf:
                 fecha = datetime.strptime(mf.group(1), "%d/%m/%Y").date()
         if fecha is None:
