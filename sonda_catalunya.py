@@ -1,50 +1,87 @@
 import io
 import re
 import time
+from urllib.parse import urljoin
 
 import requests
 from pypdf import PdfReader
 
-BASE = "https://www.comunidad.madrid"
 H = {"User-Agent": "Mozilla/5.0 (consulta juridica personal)"}
-PAGINAS = [3, 150, 300, 450, 600, 750, 900, 1050, 1200]
+BASE = "https://www.cccyl.es/es/tribunal-administrativo-recursos-contractuales-castilla-leo/resoluciones/resoluciones-ano-"
 
 
-def pagina(n):
-    r = requests.get(BASE + "/tacp/busquedaresoluciones?page=%d" % n, headers=H, timeout=60)
-    return r.text
+def get(url):
+    try:
+        r = requests.get(url, headers=H, timeout=60)
+        return r
+    except Exception as e:
+        print("  error:", e)
+        return None
 
 
-def enlaces(h):
-    return re.findall(r'<a href="(/tacp/file/\d+/download\?token=[^"]+)"[^>]*>([^<]+)</a>', h)
+def hrefs(html):
+    return re.findall(r'href=["\']([^"\']+)["\']', html)
 
 
-a = enlaces(pagina(300))
-time.sleep(5)
-b = enlaces(pagina(300))
-print("token estable entre dos lecturas:", a == b)
+def analizar(url, etiqueta):
+    r = get(url)
+    if r is None:
+        return None, []
+    html = r.text
+    print(etiqueta, "| status", r.status_code, "| chars", len(html))
+    print("  resultados:", re.findall(r"(\d+)\s+resultados", html)[:3])
+    nums = set(re.findall(r"Resoluci[oó]n\s+(\d+)/(\d{4})", html))
+    print("  resoluciones distintas en HTML:", len(nums))
+    ifr = re.findall(r'<i?frame[^>]+src=["\']([^"\']+)', html, flags=re.I)
+    print("  iframes:", ifr[:5])
+    hs = hrefs(html)
+    desc = [h for h in hs if re.search(r"pdf|descarg|download|file|document|/c/|archivo", h, re.I)]
+    print("  enlaces tipo descarga:", len(desc))
+    for h in desc[:5]:
+        print("    ", urljoin(url, h))
+    pag = [h for h in hs if re.search(r"pagin|page|[?&]p=|start|offset|siguiente", h, re.I)]
+    print("  enlaces paginacion:", len(pag), [urljoin(url, h) for h in pag[:5]])
+    m = re.search(r"Resoluci[oó]n\s+\d+/\d{4}", html)
+    if m:
+        print("  --- HTML alrededor de la primera resolucion ---")
+        print(html[max(0, m.start() - 300): m.start() + 700].replace("\n", " "))
+    return html, [urljoin(url, h) for h in desc]
 
-filas = []
-for n in PAGINAS:
-    for href, nombre in enlaces(pagina(n))[:2]:
-        t0 = time.time()
-        r = requests.get(BASE + href, headers=H, timeout=90)
-        ok = r.content[:5] == b"%PDF-"
-        chars = paginas = 0
-        if ok:
-            try:
-                rd = PdfReader(io.BytesIO(r.content))
-                paginas = len(rd.pages)
-                chars = sum(len(p.extract_text() or "") for p in rd.pages)
-            except Exception as e:
-                print("error leyendo", nombre, e)
-        filas.append((n, nombre, len(r.content), ok, paginas, chars))
-        print("pag %4d | %-55s | %7d bytes | pdf=%s | %3d pag | %7d caracteres | %.1fs" % (n, nombre[:55], len(r.content), ok, paginas, chars, time.time() - t0))
-        time.sleep(0.5)
 
-v = [f for f in filas if f[3]]
-if v:
-    con_texto = [f for f in v if f[5] > 1000]
-    print("pdfs validos: %d de %d | con texto (>1000 car): %d" % (len(v), len(filas), len(con_texto)))
-    print("media caracteres: %d | media bytes pdf: %d" % (sum(f[5] for f in v) / len(v), sum(f[2] for f in v) / len(v)))
-    print("estimacion texto para 6030 filas: %.0f MB" % (sum(f[5] for f in v) / len(v) * 6030 / 1e6))
+print("=== PAGINA 2025 ===")
+html, desc = analizar(BASE + "2025", "2025")
+frames = re.findall(r'<i?frame[^>]+src=["\']([^"\']+)', html or "", flags=re.I)
+desc_total = list(desc)
+for f in frames[:2]:
+    print("=== MARCO ===", urljoin(BASE + "2025", f))
+    h2, d2 = analizar(urljoin(BASE + "2025", f), "marco")
+    desc_total += d2
+
+print("=== PRUEBA DE DESCARGA ===")
+for u in desc_total[:3]:
+    r = get(u)
+    if r is None:
+        continue
+    es = r.content[:5] == b"%PDF-"
+    n = 0
+    if es:
+        try:
+            n = len("".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(r.content)).pages))
+        except Exception as e:
+            print("  error pdf:", e)
+    print(u, "| status", r.status_code, "| pdf", es, "|", len(r.content), "bytes |", n, "caracteres")
+
+print("=== COBERTURA POR ANIO ===")
+total = 0
+for y in range(2012, 2027):
+    r = get(BASE + str(y))
+    if r is None or r.status_code != 200:
+        print(y, "status", None if r is None else r.status_code)
+        continue
+    res = re.findall(r"(\d+)\s+resultados", r.text)
+    vis = len(set(re.findall(r"Resoluci[oó]n\s+(\d+)/%d" % y, r.text)))
+    print(y, "| resultados declarados:", res[:1], "| visibles:", vis)
+    if res:
+        total += int(res[0])
+    time.sleep(0.5)
+print("total declarado:", total)
