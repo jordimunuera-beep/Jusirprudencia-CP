@@ -56,6 +56,7 @@ def limpio(t):
 def guardar(lote):
     c = pg.connect(DSN)
     k = c.cursor()
+    lote = [(limpio(t), i) for t, i in lote]
     k.executemany("update resoluciones set texto = %s where id = %s", lote)
     c.commit()
     c.close()
