@@ -43,13 +43,20 @@ while n <= ultima:
 
 print("enlaces leidos:", len(vistos), flush=True)
 act = 0
-for num, enlace in vistos.items():
-    k.execute("""update resoluciones set enlace = %s
-                 where organo = 'TARC Andalucía' and trim(numero) = %s
-                 and (enlace is null or enlace = '')""", (enlace, num))
-    act += k.rowcount
+k.execute("create temp table tmp_enl (num text, enlace text)")
+with k.copy("copy tmp_enl (num, enlace) from stdin") as cp:
+    for num, enlace in vistos.items():
+        cp.write_row((num, enlace))
+print("subidos a tabla temporal", flush=True)
+
+k.execute("""update resoluciones r set enlace = t.enlace
+             from tmp_enl t
+             where r.organo = 'TARC Andalucía'
+               and trim(r.numero) = t.num
+               and (r.enlace is null or r.enlace = '')""")
+print("filas actualizadas:", k.rowcount, flush=True)
 con.commit()
-print("filas actualizadas:", act)
+
 k.execute("""select count(*) from resoluciones
              where organo = 'TARC Andalucía' and (enlace is null or enlace = '')""")
 print("quedan sin enlace:", k.fetchone()[0])
