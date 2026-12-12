@@ -52,7 +52,7 @@ print("subidos a tabla temporal", flush=True)
 k.execute("""update resoluciones r set enlace = t.enlace
              from tmp_enl t
              where r.organo = 'TARC Andalucía'
-               and trim(r.numero) = t.num
+               and regexp_replace(trim(r.numero), '^Resoluci[oó]n\\s+', '') = t.num
                and (r.enlace is null or r.enlace = '')""")
 print("filas actualizadas:", k.rowcount, flush=True)
 con.commit()
