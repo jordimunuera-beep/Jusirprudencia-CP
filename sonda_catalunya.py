@@ -1,61 +1,98 @@
+import io
+import json
 import re
+from collections import Counter
 from urllib.parse import urljoin
 
 import requests
 import urllib3
+from pypdf import PdfReader
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 H = {"User-Agent": "Mozilla/5.0 (consulta juridica personal)"}
-RAIZ = "https://www.cccyl.es/es/tribunal-administrativo-recursos-contractuales-castilla-leo/resoluciones/resoluciones-ano-"
+PAG = "https://opendata.euskadi.eus/catalogo/-/resoluciones-del-organo-administrativo-de-recursos-contractuales-de-euskadi/"
 
 
-def get(url):
+def get(url, **kw):
     try:
-        return requests.get(url, headers=H, timeout=60, verify=False)
+        return requests.get(url, headers=H, timeout=90, verify=False, **kw)
     except Exception as e:
         print("  error:", e)
         return None
 
 
-def nums(html, y):
-    return sorted(set(int(n) for n in re.findall(r"Resoluci[oó]n\s+(\d+)/%d" % y, html)))
-
-
-def texto(html):
-    t = re.sub(r"<script.*?</script>|<style.*?</style>", " ", html, flags=re.S)
-    t = re.sub(r"<[^>]+>", " ", t)
-    return re.sub(r"\s+", " ", t).strip()
-
-
-r = get(RAIZ + "2025")
+r = get(PAG)
 html = r.text
-print("=== CONTEXTO 'resultados' ===")
-for m in list(re.finditer(r"resultados", html))[:2]:
-    print(html[max(0, m.start() - 600): m.start() + 600].replace("\n", " "))
-    print("-----")
+print("pagina status", r.status_code, "| chars", len(html))
+enl = sorted(set(urljoin(PAG, h) for h in re.findall(r'href=["\']([^"\']+)["\']', html)
+                 if re.search(r"\.json|\.xml|\.xlsx|contenidos/|api", h, re.I)))
+print("=== ENLACES DE DATOS ===")
+for e in enl[:25]:
+    print(e)
 
-print("=== MARCAS DE PAGINACION ===")
-for m in list(re.finditer(r"paginat|pager|pagination|cmPag|siguiente|next", html, re.I))[:8]:
-    print(html[max(0, m.start() - 150): m.start() + 300].replace("\n", " "))
-    print("-----")
+js = [e for e in enl if re.search(r"\.json($|\?)", e, re.I)]
+print("=== JSON elegido ===", js[:1])
+datos = None
+if js:
+    rj = get(js[0])
+    print("status", rj.status_code, "| bytes", len(rj.content), "| tipo", rj.headers.get("content-type"))
+    txt = rj.content.decode("utf-8-sig", errors="replace")
+    try:
+        datos = json.loads(txt)
+    except Exception:
+        m = re.search(r"\((.*)\)\s*;?\s*$", txt, re.S)
+        datos = json.loads(m.group(1)) if m else None
 
-print("=== PRUEBAS DE PARAMETRO (2025, pagina 1 = ", nums(html, 2025), ") ===")
-cands = ["?page=2", "?pagina=2", "?p=2", "?start=10", "?offset=10", "?pageNumber=2", "?currentPage=2", "?pag=2", "?paginaActual=2"]
-for c in cands:
-    rr = get(RAIZ + "2025" + c)
-    if rr is None:
-        continue
-    print(c, "| status", rr.status_code, "| numeros:", nums(rr.text, 2025))
 
-print("=== DETALLE DE UNA RESOLUCION ===")
-d = get(RAIZ + "2025/resolucion-258-2025")
-if d is not None:
-    print("status", d.status_code)
-    print(texto(d.text)[:1500])
+def listas(o, ruta=""):
+    out = []
+    if isinstance(o, list):
+        if o and isinstance(o[0], dict):
+            out.append((ruta, o))
+        for x in o[:3]:
+            out += listas(x, ruta + "[]")
+    elif isinstance(o, dict):
+        for k, v in o.items():
+            out += listas(v, ruta + "/" + k)
+    return out
 
-print("=== 2021 ===")
-r21 = get(RAIZ + "2021")
-print("numeros 2021 visibles:", nums(r21.text, 2021))
-for m in list(re.finditer(r"resultados", r21.text))[:1]:
-    print(r21.text[max(0, m.start() - 300): m.start() + 300].replace("\n", " "))
+
+if datos is not None:
+    print("tipo raiz:", type(datos).__name__, "| claves:", list(datos)[:10] if isinstance(datos, dict) else len(datos))
+    ls = listas(datos)
+    ruta, regs = max(ls, key=lambda x: len(x[1]))
+    print("=== LISTA PRINCIPAL ===", ruta, "| registros:", len(regs))
+    print("claves del primer registro:", list(regs[0].keys()))
+    for rg in regs[:2]:
+        print(json.dumps(rg, ensure_ascii=False)[:1800])
+    print("=== ULTIMO REGISTRO ===")
+    print(json.dumps(regs[-1], ensure_ascii=False)[:1200])
+
+    urls = []
+
+    def rec(o):
+        if isinstance(o, dict):
+            for v in o.values():
+                rec(v)
+        elif isinstance(o, list):
+            for v in o:
+                rec(v)
+        elif isinstance(o, str) and o.startswith("http"):
+            urls.append(o)
+
+    rec(regs[:30])
+    dist = Counter(re.sub(r"[0-9]+", "N", u.split("?")[0].rsplit(".", 1)[-1])[:8] for u in urls)
+    print("=== TIPOS DE URL en 30 registros ===", dist.most_common(8))
+    docs = [u for u in urls if re.search(r"pdf|\.doc|contenidos", u, re.I)]
+    for u in docs[:4]:
+        rr = get(u)
+        if rr is None:
+            continue
+        es = rr.content[:5] == b"%PDF-"
+        n = 0
+        if es:
+            try:
+                n = len("".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(rr.content)).pages))
+            except Exception as e:
+                print("  error pdf:", e)
+        print(u, "| status", rr.status_code, "| pdf", es, "|", len(rr.content), "bytes |", n, "caracteres")
