@@ -48,7 +48,10 @@ def extraer(datos):
     t = re.sub(r"[ \t]+", " ", t)
     t = re.sub(r"\n{3,}", "\n\n", t).strip()
     return t
-
+    
+def limpio(t):
+    t = t.encode("utf-8", "ignore").decode("utf-8")
+    return t.replace("\x00", "")
 
 def guardar(lote):
     c = pg.connect(DSN)
