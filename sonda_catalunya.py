@@ -10,89 +10,58 @@ from pypdf import PdfReader
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 H = {"User-Agent": "Mozilla/5.0 (consulta juridica personal)"}
-PAG = "https://opendata.euskadi.eus/catalogo/-/resoluciones-del-organo-administrativo-de-recursos-contractuales-de-euskadi/"
+JS = "https://opendata.euskadi.eus/contenidos/ds_juridicos/resoluciones_oarc/opendata/documentacion.json"
 
 
-def get(url, **kw):
+def get(url):
     try:
-        return requests.get(url, headers=H, timeout=90, verify=False, **kw)
+        return requests.get(url, headers=H, timeout=90, verify=False)
     except Exception as e:
         print("  error:", e)
         return None
 
 
-r = get(PAG)
-html = r.text
-print("pagina status", r.status_code, "| chars", len(html))
-enl = sorted(set(urljoin(PAG, h) for h in re.findall(r'href=["\']([^"\']+)["\']', html)
-                 if re.search(r"\.json|\.xml|\.xlsx|contenidos/|api", h, re.I)))
-print("=== ENLACES DE DATOS ===")
-for e in enl[:25]:
-    print(e)
-
-js = [e for e in enl if re.search(r"\.json($|\?)", e, re.I)]
-print("=== JSON elegido ===", js[:1])
-datos = None
-if js:
-    rj = get(js[0])
-    print("status", rj.status_code, "| bytes", len(rj.content), "| tipo", rj.headers.get("content-type"))
-    txt = rj.content.decode("utf-8-sig", errors="replace")
-    try:
-        datos = json.loads(txt)
-    except Exception:
-        m = re.search(r"\((.*)\)\s*;?\s*$", txt, re.S)
-        datos = json.loads(m.group(1)) if m else None
+regs = json.loads(get(JS).content.decode("utf-8-sig"))
+print("registros:", len(regs))
 
 
-def listas(o, ruta=""):
-    out = []
-    if isinstance(o, list):
-        if o and isinstance(o[0], dict):
-            out.append((ruta, o))
-        for x in o[:3]:
-            out += listas(x, ruta + "[]")
-    elif isinstance(o, dict):
-        for k, v in o.items():
-            out += listas(v, ruta + "/" + k)
-    return out
+def slug(u):
+    m = re.search(r"resolucion_oarc/([^/]+)/", u or "")
+    return m.group(1) if m else None
 
 
-if datos is not None:
-    print("tipo raiz:", type(datos).__name__, "| claves:", list(datos)[:10] if isinstance(datos, dict) else len(datos))
-    ls = listas(datos)
-    ruta, regs = max(ls, key=lambda x: len(x[1]))
-    print("=== LISTA PRINCIPAL ===", ruta, "| registros:", len(regs))
-    print("claves del primer registro:", list(regs[0].keys()))
-    for rg in regs[:2]:
-        print(json.dumps(rg, ensure_ascii=False)[:1800])
-    print("=== ULTIMO REGISTRO ===")
-    print(json.dumps(regs[-1], ensure_ascii=False)[:1200])
+slugs = [slug(r["physicalUrl"]) for r in regs]
+patron = Counter(re.sub(r"\d", "N", s or "None") for s in slugs)
+print("=== PATRONES DE SLUG ===")
+for p, n in patron.most_common(12):
+    print(n, p)
+print("repetidos:", sum(1 for s, n in Counter(slugs).items() if n > 1))
+anios = Counter((r["legalDocResolutionDate"] or "")[-4:] for r in regs)
+print("=== POR ANIO (fecha resolucion) ===", sorted(anios.items()))
+print("sin descripcion:", sum(1 for r in regs if not r["documentDescription"]), "| sin contratante:", sum(1 for r in regs if not r["contractingAuthority"]))
+print("rutas es_def/eu_def:", Counter(("es_def" if "/es_def/" in r["physicalUrl"] else "otro") for r in regs))
 
-    urls = []
+r0 = regs[0]
+print("=== dataXML completo ===")
+print(get(r0["dataXML"]).content.decode("utf-8", errors="replace")[:3500])
+print("=== idxContent (primeros 2500) ===")
+print(get(r0["metadataXML"]).content.decode("utf-8", errors="replace")[:2500])
 
-    def rec(o):
-        if isinstance(o, dict):
-            for v in o.values():
-                rec(v)
-        elif isinstance(o, list):
-            for v in o:
-                rec(v)
-        elif isinstance(o, str) and o.startswith("http"):
-            urls.append(o)
-
-    rec(regs[:30])
-    dist = Counter(re.sub(r"[0-9]+", "N", u.split("?")[0].rsplit(".", 1)[-1])[:8] for u in urls)
-    print("=== TIPOS DE URL en 30 registros ===", dist.most_common(8))
-    docs = [u for u in urls if re.search(r"pdf|\.doc|contenidos", u, re.I)]
-    for u in docs[:4]:
-        rr = get(u)
-        if rr is None:
-            continue
-        es = rr.content[:5] == b"%PDF-"
-        n = 0
-        if es:
-            try:
-                n = len("".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(rr.content)).pages))
-            except Exception as e:
-                print("  error pdf:", e)
-        print(u, "| status", rr.status_code, "| pdf", es, "|", len(rr.content), "bytes |", n, "caracteres")
+print("=== ENLACES EN LA PAGINA DE DETALLE ===")
+d = get(r0["physicalUrl"])
+hs = sorted(set(urljoin(r0["physicalUrl"], h) for h in re.findall(r'href=["\']([^"\']+)["\']', d.text)
+                if re.search(r"pdf|doc|descarg|download|\.xml|r01|data|file", h, re.I)))
+for h in hs[:30]:
+    print(h)
+for h in [h for h in hs if re.search(r"\.pdf|pdf", h, re.I)][:3]:
+    rr = get(h)
+    if rr is None:
+        continue
+    es = rr.content[:5] == b"%PDF-"
+    n = 0
+    if es:
+        try:
+            n = len("".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(rr.content)).pages))
+        except Exception as e:
+            print("  error pdf:", e)
+    print("PDF", h, "| status", rr.status_code, "| pdf", es, "|", len(rr.content), "bytes |", n, "caracteres")
