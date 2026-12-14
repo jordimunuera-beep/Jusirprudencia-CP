@@ -46,4 +46,4 @@ def buscar_jurisprudencia_ts(tema: str, solo_verificadas: bool = False, limite: 
     return q(sql, (p, p, solo_verificadas, min(limite, 15)))
 
 if __name__ == "__main__":
-    mcp.run()
+    mcp.run(transport="http", host="0.0.0.0", port=8000)
